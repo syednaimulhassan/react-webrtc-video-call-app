@@ -1,5 +1,6 @@
 # React.js + TypeScript WebRTC Video Calling App
 
+[![React TypeScript CI](https://github.com/syednaimulhassan/react-webrtc-video-call-app/actions/workflows/ci.yml/badge.svg)](https://github.com/syednaimulhassan/react-webrtc-video-call-app/actions/workflows/ci.yml) [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0F766E?logo=githubpages&logoColor=white)](https://syednaimulhassan.github.io/react-webrtc-video-call-app/)
 [![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![WebRTC](https://img.shields.io/badge/WebRTC-HD%20Video%20%26%20Screen%20Share-F97316)](#architecture)
