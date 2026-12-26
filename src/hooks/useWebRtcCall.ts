@@ -12,6 +12,7 @@ const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
 
 export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }: UseWebRtcCallOptions) {
   const [status, setStatus] = useState<CallStatus>('idle');
+  const [mode, setMode] = useState<'signaling' | 'loopback' | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [isAudioMuted, setIsAudioMuted] = useState(false);
@@ -21,6 +22,7 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
 
   const wsRef = useRef<WebSocket | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
+  const loopbackPeerRef = useRef<RTCPeerConnection | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const remotePeerIdRef = useRef<string | null>(null);
   const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
@@ -88,6 +90,9 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
     pcRef.current?.close();
     pcRef.current = null;
 
+    loopbackPeerRef.current?.close();
+    loopbackPeerRef.current = null;
+
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
 
@@ -97,14 +102,74 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
 
     setLocalStream(null);
     setRemoteStream(null);
+    setIsAudioMuted(false);
+    setIsVideoOff(false);
     setIsScreenSharing(false);
+    setMode(null);
     setStatus('idle');
   }, []);
+
+  /**
+   * Real in-browser WebRTC Loopback Demo:
+   * Spins up two real RTCPeerConnection instances (Caller & Callee), exchanges SDP Offer/Answer
+   * and ICE candidates directly, and streams live camera/audio/screen-share through WebRTC.
+   */
+  const startLoopbackDemo = useCallback(async () => {
+    try {
+      setErrorMessage(null);
+      setMode('loopback');
+      setStatus('connecting');
+
+      const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      localStreamRef.current = media;
+      setLocalStream(media);
+
+      const pcA = new RTCPeerConnection({ iceServers });
+      const pcB = new RTCPeerConnection({ iceServers });
+      pcRef.current = pcA;
+      loopbackPeerRef.current = pcB;
+
+      media.getTracks().forEach((track) => pcA.addTrack(track, media));
+
+      pcA.onicecandidate = (e) => {
+        if (e.candidate) void pcB.addIceCandidate(e.candidate);
+      };
+      pcB.onicecandidate = (e) => {
+        if (e.candidate) void pcA.addIceCandidate(e.candidate);
+      };
+
+      pcB.ontrack = (event) => {
+        const [streamFromPeer] = event.streams;
+        if (streamFromPeer) {
+          setRemoteStream(streamFromPeer);
+        }
+      };
+
+      pcA.onconnectionstatechange = () => {
+        if (pcA.connectionState === 'connected') setStatus('connected');
+        if (pcA.connectionState === 'disconnected' || pcA.connectionState === 'failed') {
+          setStatus('disconnected');
+        }
+      };
+
+      const offer = await pcA.createOffer();
+      await pcA.setLocalDescription(offer);
+      await pcB.setRemoteDescription(offer);
+
+      const answer = await pcB.createAnswer();
+      await pcB.setLocalDescription(answer);
+      await pcA.setRemoteDescription(answer);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to access camera/microphone.');
+      setStatus('error');
+    }
+  }, [iceServers]);
 
   const startCall = useCallback(
     async (roomId: string, peerId: string) => {
       try {
         setErrorMessage(null);
+        setMode('signaling');
         setStatus('connecting');
 
         const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -153,7 +218,7 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
         };
 
         ws.onerror = () => {
-          setErrorMessage('Signaling connection failed.');
+          setErrorMessage('Signaling server unreachable. Use "Try Live P2P Loopback Demo" to test WebRTC directly in your browser.');
           setStatus('error');
         };
       } catch (err) {
@@ -221,6 +286,7 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
 
   return {
     status,
+    mode,
     localStream,
     remoteStream,
     isAudioMuted,
@@ -228,6 +294,7 @@ export function useWebRtcCall({ signalingUrl, iceServers = DEFAULT_ICE_SERVERS }
     isScreenSharing,
     errorMessage,
     startCall,
+    startLoopbackDemo,
     endCall,
     toggleAudio,
     toggleVideo,
